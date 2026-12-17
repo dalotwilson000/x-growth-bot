@@ -1,0 +1,27 @@
+# --- secrets: never commit these ---
+.env
+.env.*
+data/x-token.json
+data/deploy-env.sh
+node_modules/
+
+# --- runtime state ---
+# Everything in data/ is runtime state and is regenerated on the host.
+# Two files are exceptions and MUST ship with the deployment:
+#   content-history.jsonl - the repeat ledger (without it the bot repeats
+#                            itself from day one)
+#   published.jsonl        - the ledger of posts already published, so the
+#                            first deploy does not repost old content
+data/*
+!data/content-history.jsonl
+!data/published.jsonl
+
+# media/ is a working cache of downloaded source media
+data/media/
+
+reports/*.json
+reports/*.md
+
+# local scratch
+*.log
+.DS_Store

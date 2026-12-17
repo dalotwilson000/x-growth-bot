@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.local.xgrowthbot.supervisor</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd /Users/mac/.gemini/antigravity/scratch/pi-agent-config/x-growth-bot && exec /usr/bin/caffeinate -dimsu bash scripts/supervisor.sh</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/mac/.gemini/antigravity/scratch/pi-agent-config/x-growth-bot</string>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <key>KeepAlive</key>
+  <true/>
+
+  <key>StandardOutPath</key>
+  <string>/Users/mac/.gemini/antigravity/scratch/pi-agent-config/x-growth-bot/logs/launchd.out.log</string>
+
+  <key>StandardErrorPath</key>
+  <string>/Users/mac/.gemini/antigravity/scratch/pi-agent-config/x-growth-bot/logs/launchd.err.log</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <!-- nvm's node must be on PATH; launchd does not load the shell profile. -->
+    <key>PATH</key>
+    <string>/Users/mac/.nvm/versions/node/v22.17.1/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>TIMEZONE</key>
+    <string>America/Los_Angeles</string>
+    <key>HOME</key>
+    <string>/Users/mac</string>
+  </dict>
+</dict>
+</plist>

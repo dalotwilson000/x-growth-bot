@@ -1,0 +1,76 @@
+{
+  "targetAccount": "thompsonlaid",
+  "voice": {
+    "positioning": "Conservative Republican, Christian, patriot, Trump supporter",
+    "bioThemes": [
+      "God",
+      "Family",
+      "Country",
+      "Faith",
+      "Freedom"
+    ],
+    "rules": [
+      "Write in the first person as Lawrence Thompson without claiming to be a news organization.",
+      "Use a natural, conversational American Republican voice.",
+      "Faith posts should be hopeful, grounded in Scripture, and end with a genuine question.",
+      "Avoid threatening, dehumanizing, or excessively partisan attacks on individuals.",
+      "Do not imitate Fox News wording; summarize the confirmed fact and add original commentary."
+    ]
+  },
+  "dailyOriginals": 40,
+  "dailyReplyDrafts": 20,
+  "categoryMix": {
+    "trump": 16,
+    "faith": 12,
+    "breaking": 8,
+    "human_trafficking": 4
+  },
+  "publishing": {
+    "automaticOriginalPosts": true,
+    "automaticReplies": false,
+    "reasonNoAutomaticReplies": "Mass unsolicited replies are spam-like and create account-suspension risk. Reply drafts can be reviewed separately or later restricted to opt-in accounts.",
+    "maxCharacters": 280,
+    "minimumMinutesBetweenOriginalPosts": 30,
+    "sourcePostMinimumDelayMinutes": 20,
+    "sourcePostMaximumDelayMinutes": 60,
+    "maxOriginalPostsPerDay": 40,
+    "requireAttributionForCurrentEvents": false,
+    "minimumIndependentSourcesForBreakingNews": 2,
+    "rejectNearCopies": true,
+    "maximumSourceSimilarity": 0.28,
+    "visibleSourceTags": false,
+    "activeHours": {
+      "start": "06:30",
+      "end": "23:30",
+      "timezone": "America/Los_Angeles"
+    },
+    "media": {
+      "attachImagesToPostsPerDay": 12,
+      "imageWidth": 1600,
+      "imageHeight": 900,
+      "maxBytes": 5242880,
+      "mediaCategory": "tweet_image",
+      "altTextCostAvoided": true
+    },
+    "quoteSocialSources": false,
+    "quoteSourceAuthors": [
+      "GuntherEagleman",
+      "MAGAVoice",
+      "FoxNews"
+    ],
+    "attachSourceMedia": true,
+    "preferVideoSource": true,
+    "maxVideoResolution": "highest_available"
+  },
+  "safety": {
+    "doNotPublishUnverifiedBreakingClaims": true,
+    "doNotPublishConspiracyClaimsAsFacts": true,
+    "doNotExploitTraffickingVictims": true,
+    "doNotUseDeceptiveDisclaimers": true,
+    "doNotTargetProtectedDemographics": true
+  },
+  "research": {
+    "backend": "api",
+    "note": "Official X API search; no browser session required"
+  }
+}

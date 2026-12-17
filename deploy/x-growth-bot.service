@@ -1,0 +1,40 @@
+[Unit]
+Description=X Growth Bot (publisher + daily cycle)
+Documentation=https://github.com/your-org/x-growth-bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=%i
+Group=%i
+WorkingDirectory=/opt/x-growth-bot
+ExecStart=/usr/bin/bash scripts/supervisor.sh
+Restart=always
+RestartSec=10
+
+Environment=TIMEZONE=America/Los_Angeles
+Environment=POST_INTERVAL_MINUTES=30
+Environment=RESEARCH_BACKEND=api
+Environment=NODE_ENV=production
+
+# Credentials live in an environment file that is never world-readable.
+EnvironmentFile=/etc/x-growth-bot.env
+
+# Give the service time to finish an in-flight post before being killed.
+TimeoutStopSec=90
+KillSignal=SIGTERM
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/opt/x-growth-bot/data /opt/x-growth-bot/logs /opt/x-growth-bot/reports
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=x-growth-bot
+
+[Install]
+WantedBy=multi-user.target
