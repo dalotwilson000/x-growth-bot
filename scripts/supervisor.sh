@@ -8,6 +8,25 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 1
 mkdir -p logs data
+
+# Seed the persistent volume with the ledgers the bot needs to avoid
+# repeating itself and re-posting old content. A volume mounted over
+# /app/data hides the copies baked into the image, so they are restored
+# from /app/seed whenever they are missing.
+if [ -d /app/seed ]; then
+  for ledger in content-history.jsonl published.jsonl; do
+    if [ ! -s "data/$ledger" ] && [ -s "/app/seed/$ledger" ]; then
+      cp "/app/seed/$ledger" "data/$ledger" && echo "seeded data/$ledger from /app/seed"
+    fi
+  done
+  # The content and research snapshots let the publisher start immediately
+  # (with source media) instead of waiting for the next daily cycle.
+  if [ -d /app/seed/daily ]; then
+    mkdir -p data/daily
+    cp -rn /app/seed/daily/. data/daily/ 2>/dev/null || true
+    echo "seeded data/daily from /app/seed/daily"
+  fi
+fi
 LOCK="$ROOT/data/supervisor.lock"
 PIDFILE="$ROOT/data/supervisor.pid"
 
@@ -123,8 +142,19 @@ while true; do
     # would discard the posts already queued for later in the day.
     NEED_CYCLE=0
   else
-    CUTOFF="$(TZ="${TIMEZONE:-America/Los_Angeles}" date -j -f "%Y-%m-%d %H:%M" "$TODAY 04:12" +%s 2>/dev/null || echo 0)"
-    FILE_MTIME="$(stat -f %m "$CONTENT_FILE" 2>/dev/null || echo 0)"
+    # BSD date (-j -f) on macOS, GNU date (-d) on Linux/Alpine. The old
+    # BSD-only form silently produced 0 on the container, which disabled the
+    # stale-content check entirely.
+    CUTOFF="$(TZ="${TIMEZONE:-America/Los_Angeles}" date -j -f "%Y-%m-%d %H:%M" "$TODAY 04:12" +%s 2>/dev/null \
+      || TZ="${TIMEZONE:-America/Los_Angeles}" date -d "$TODAY 04:12" +%s 2>/dev/null \
+      || echo 0)"
+    # BSD stat uses -f %m for mtime; GNU stat (Linux/Alpine) uses -c %Y.
+    # BusyBox `stat -f %m` PRINTS AN ERROR BUT STILL EXITS 0 with filesystem
+    # info, so the BSD form cannot be tried first. Each form is therefore
+    # tried and the result is validated as an integer.
+    FILE_MTIME="$(stat -c %Y "$CONTENT_FILE" 2>/dev/null || true)"
+    case "$FILE_MTIME" in (*[!0-9]*|"") FILE_MTIME="$(stat -f %m "$CONTENT_FILE" 2>/dev/null || true)" ;; esac
+    case "$FILE_MTIME" in (*[!0-9]*|"") FILE_MTIME=0 ;; esac
     if [ "$CUTOFF" -gt 0 ] && [ "$FILE_MTIME" -lt "$CUTOFF" ]; then
       NEED_CYCLE=1
     fi

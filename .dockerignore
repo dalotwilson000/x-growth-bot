@@ -1,10 +1,24 @@
+# secrets
 .env
 .env.*
 node_modules
-data
-logs
-reports
 .git
 *.log
-deploy/*.sh
 .DS_Store
+
+# runtime state that must NOT be baked into the image, EXCEPT the seeds the
+# bot needs on first start (the repeat ledger, the published-post ledger and
+# the current content/research snapshots).
+data/*
+!data/content-history.jsonl
+!data/published.jsonl
+!data/daily
+!data/daily/research-2026-12-14.json
+!data/daily/research-2026-12-15.json
+!data/daily/research-2026-12-16.json
+!data/daily/research-2026-12-17.json
+!data/daily/content-2026-12-16.json
+!data/daily/content-2026-12-17.json
+logs
+reports
+deploy/*.sh

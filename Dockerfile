@@ -20,6 +20,16 @@ COPY . .
 RUN mkdir -p /app/data/daily /app/logs /app/reports
 VOLUME ["/app/data", "/app/logs"]
 
+# IMPORTANT: a volume mounted at /app/data MASKS whatever the image has in
+# /app/data. The two ledgers (the repeat ledger and the published-post
+# ledger) must therefore be seeded into the volume on first start, or the
+# bot would not know what has already been posted. They are kept in
+# /app/seed and copied in by the supervisor when they are missing.
+RUN mkdir -p /app/seed/daily \
+  && cp data/content-history.jsonl /app/seed/ 2>/dev/null || true \
+  && cp data/published.jsonl /app/seed/ 2>/dev/null || true \
+  && cp data/daily/*.json /app/seed/daily/ 2>/dev/null || true
+
 ENV NODE_ENV=production \
     TIMEZONE=America/Los_Angeles \
     POST_INTERVAL_MINUTES=30
