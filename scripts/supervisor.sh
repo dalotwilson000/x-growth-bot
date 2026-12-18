@@ -81,7 +81,9 @@ export PATH="$(dirname "$NODE_BIN"):$PATH"
 # therefore always thought the server was dead and started a new one every
 # 60 seconds, each of which died on "address already in use".
 start_health_server() {
-  if [ "${HEALTH_PORT:-8787}" = "0" ]; then return; fi
+  # HEALTH_PORT=0 disables the health endpoint. On Railway, PORT is
+  # provided by the platform and the health server binds to it.
+  if [ "${HEALTH_PORT:-0}" = "0" ] && [ -z "${PORT:-}" ]; then return; fi
   local existing
   existing="$(cat "$HEALTH_PIDFILE" 2>/dev/null || true)"
   if [ -n "${existing:-}" ] && kill -0 "$existing" 2>/dev/null; then

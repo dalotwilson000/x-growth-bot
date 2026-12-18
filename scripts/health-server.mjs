@@ -14,7 +14,10 @@ import { dayKey } from '../src/dayKey.mjs';
 import { createServer } from 'node:http';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const PORT = Number(process.env.HEALTH_PORT || 8787);
+// Railway routes its public domain to the port in $PORT (usually 8080) and
+// returns 502 when nothing listens there, so $PORT takes precedence over the
+// local default. HEALTH_PORT still wins if it is set explicitly.
+const PORT = Number(process.env.HEALTH_PORT || process.env.PORT || 8787);
 const HOST = process.env.HEALTH_HOST || '0.0.0.0';
 
 async function readLedger() {
