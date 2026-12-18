@@ -87,7 +87,12 @@ start_health_server() {
   if [ -n "${existing:-}" ] && kill -0 "$existing" 2>/dev/null; then
     return
   fi
-  nohup "$NODE_BIN" "$ROOT/scripts/health-server.mjs" >> "$ROOT/logs/health.log" 2>&1 &
+  # `tee` keeps the file for local runs AND streams to stdout so Railway's
+  # log viewer shows the bot's activity in real time.
+  # Process substitution (not a plain pipe) keeps $! pointing at the node
+  # process, so the PID file tracks the real server and the kill in
+  # cleanup() actually stops it.
+  nohup "$NODE_BIN" "$ROOT/scripts/health-server.mjs" > >(tee -a "$ROOT/logs/health.log") 2>&1 &
   echo $! > "$HEALTH_PIDFILE"
   echo "Started health server pid $! at $(date)"
 }
@@ -104,7 +109,7 @@ start_publisher() {
     return
   fi
   rm -f "$ROOT/data/publish.lock"
-  nohup "$NODE_BIN" "$ROOT/src/publish.mjs" >> "$ROOT/logs/publish.log" 2>&1 &
+  nohup "$NODE_BIN" "$ROOT/src/publish.mjs" > >(tee -a "$ROOT/logs/publish.log") 2>&1 &
   PUBLISHER_PID=$!
   echo "Started publisher pid $PUBLISHER_PID at $(date)"
 }
@@ -168,7 +173,7 @@ while true; do
     wait "$PUBLISHER_PID" 2>/dev/null
     PUBLISHER_PID=""
     rm -f "$ROOT/data/publish.lock"
-    "$NODE_BIN" "$ROOT/scripts/run-daily.mjs" >> "$ROOT/logs/daily.log" 2>&1
+    "$NODE_BIN" "$ROOT/scripts/run-daily.mjs" 2>&1 | tee -a "$ROOT/logs/daily.log"
     echo "Daily cycle finished at $(date)"
     rm -f "$ROOT/data/publish.lock"
   fi
