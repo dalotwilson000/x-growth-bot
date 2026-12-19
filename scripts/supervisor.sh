@@ -30,10 +30,71 @@ fi
 LOCK="$ROOT/data/supervisor.lock"
 PIDFILE="$ROOT/data/supervisor.pid"
 
-if [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK" 2>/dev/null)" 2>/dev/null; then
-  echo "Supervisor already running (pid $(cat "$LOCK"))."
+# The lock lives on the persistent volume, so it survives a container
+# restart. PIDs do NOT: the new container usually runs the supervisor as
+# pid 1, exactly like the old one, so a plain "kill -0 <pid>" check sees
+# its OWN pid and concludes that a supervisor is already running - the
+# container then exits immediately and Railway restarts it in a loop.
+#
+# The lock therefore records "<pid> <process-start-time>". The start time
+# (field 22 of /proc/<pid>/stat, in ticks since boot) differs between the
+# old and the new container, so a lock left over from a previous container
+# is correctly recognised as stale.
+proc_start_time() {
+  local pid="$1" stat_line
+  [ -r "/proc/$pid/stat" ] || return 1
+  stat_line="$(cat "/proc/$pid/stat" 2>/dev/null || true)" || return 1
+  # Drop the "pid (comm) " prefix; starttime is then the 20th field.
+  stat_line="${stat_line##*) }"
+  printf '%s' "$stat_line" | awk '{print $20}'
+}
+
+proc_cmdline() {
+  local pid="$1"
+  [ -r "/proc/$pid/cmdline" ] || return 1
+  tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || return 1
+}
+
+# lock_is_live <pid> <recorded-start-time> <expected-cmdline-substring>
+#
+# Returns 0 when the recorded pid really is the process that wrote the lock,
+# and non-zero when the lock is stale. On Linux the command line is checked
+# (an unrelated process that happens to reuse the pid is not our process)
+# and the start time is compared when one was recorded. On macOS there is no
+# /proc, so the plain pid check is used, which is the historic behaviour.
+lock_is_live() {
+  local pid="$1" start="$2" expect="$3" cmd cur
+  [ -n "$pid" ] || return 1
+  kill -0 "$pid" 2>/dev/null || return 1
+  cmd="$(proc_cmdline "$pid" 2>/dev/null || true)"
+  if [ -n "$cmd" ]; then
+    case "$cmd" in
+      *"$expect"*) ;;
+      *) return 1 ;;
+    esac
+    if [ -z "$start" ] || [ "$start" = "0" ]; then return 0; fi
+    cur="$(proc_start_time "$pid" || true)"
+    [ "$cur" = "$start" ] || return 1
+    return 0
+  fi
+  return 0
+}
+
+LOCK_PID=""
+LOCK_START=""
+if [ -f "$LOCK" ]; then
+  LOCK_PID="$(cut -d' ' -f1 "$LOCK" 2>/dev/null || true)"
+  LOCK_START="$(cut -d' ' -f2 "$LOCK" 2>/dev/null || true)"
+fi
+
+if [ "$LOCK_PID" != "$$" ] && lock_is_live "$LOCK_PID" "$LOCK_START" "supervisor.sh"; then
+  echo "Supervisor already running (pid $LOCK_PID)."
   exit 0
 fi
+
+echo "$$" > "$PIDFILE"
+# Record the pid together with its start time (see proc_start_time).
+printf '%s %s\n' "$$" "$(proc_start_time $$ || echo 0)" > "$LOCK"
 # Belt and braces: a stale supervisor may have lost its lock file.
 # Match ONLY the supervisor process itself ("bash scripts/supervisor.sh"), not
 # wrappers such as launchd's "/bin/bash -lc ... bash scripts/supervisor.sh".
@@ -42,9 +103,6 @@ if [ -n "${EXISTING_SUP:-}" ] && kill -0 "$EXISTING_SUP" 2>/dev/null; then
   echo "Another supervisor is already running (pid $EXISTING_SUP)."
   exit 0
 fi
-echo $$ > "$PIDFILE"
-echo $$ > "$LOCK"
-
 PUBLISHER_PID=""
 HEALTH_PIDFILE="$ROOT/data/health.pid"
 STAMP_FILE="$ROOT/data/last-daily.txt"
@@ -81,14 +139,24 @@ export PATH="$(dirname "$NODE_BIN"):$PATH"
 # therefore always thought the server was dead and started a new one every
 # 60 seconds, each of which died on "address already in use".
 start_health_server() {
-  if [ "${HEALTH_PORT:-8787}" = "0" ]; then return; fi
-  local existing
-  existing="$(cat "$HEALTH_PIDFILE" 2>/dev/null || true)"
-  if [ -n "${existing:-}" ] && kill -0 "$existing" 2>/dev/null; then
+  # HEALTH_PORT=0 disables the health endpoint. On Railway, PORT is
+  # provided by the platform and the health server binds to it.
+  if [ "${HEALTH_PORT:-0}" = "0" ] && [ -z "${PORT:-}" ]; then return; fi
+  local existing existing_start current_start
+  existing="$(cut -d' ' -f1 "$HEALTH_PIDFILE" 2>/dev/null || true)"
+  existing_start="$(cut -d' ' -f2 "$HEALTH_PIDFILE" 2>/dev/null || true)"
+  # Same stale-PID problem as the supervisor lock: the pid file lives on the
+  # volume and the pids of the previous container are meaningless here.
+  if [ "$existing" != "$$" ] && lock_is_live "$existing" "$existing_start" "health-server.mjs"; then
     return
   fi
-  nohup "$NODE_BIN" "$ROOT/scripts/health-server.mjs" >> "$ROOT/logs/health.log" 2>&1 &
-  echo $! > "$HEALTH_PIDFILE"
+  # `tee` keeps the file for local runs AND streams to stdout so Railway's
+  # log viewer shows the bot's activity in real time.
+  # Process substitution (not a plain pipe) keeps $! pointing at the node
+  # process, so the PID file tracks the real server and the kill in
+  # cleanup() actually stops it.
+  nohup "$NODE_BIN" "$ROOT/scripts/health-server.mjs" > >(tee -a "$ROOT/logs/health.log") 2>&1 &
+  printf '%s %s\n' "$!" "$(proc_start_time "$!" || echo 0)" > "$HEALTH_PIDFILE"
   echo "Started health server pid $! at $(date)"
 }
 
@@ -104,7 +172,7 @@ start_publisher() {
     return
   fi
   rm -f "$ROOT/data/publish.lock"
-  nohup "$NODE_BIN" "$ROOT/src/publish.mjs" >> "$ROOT/logs/publish.log" 2>&1 &
+  nohup "$NODE_BIN" "$ROOT/src/publish.mjs" > >(tee -a "$ROOT/logs/publish.log") 2>&1 &
   PUBLISHER_PID=$!
   echo "Started publisher pid $PUBLISHER_PID at $(date)"
 }
@@ -118,9 +186,13 @@ while true; do
   fi
 
   # Keep the health endpoint alive.
-  if [ -f "$HEALTH_PIDFILE" ] && ! kill -0 "$(cat "$HEALTH_PIDFILE" 2>/dev/null)" 2>/dev/null; then
-    start_health_server
-  elif [ ! -f "$HEALTH_PIDFILE" ]; then
+  HEALTH_ALIVE=0
+  if [ -f "$HEALTH_PIDFILE" ]; then
+    HPID="$(cut -d' ' -f1 "$HEALTH_PIDFILE" 2>/dev/null || true)"
+    HSTART="$(cut -d' ' -f2 "$HEALTH_PIDFILE" 2>/dev/null || true)"
+    if lock_is_live "${HPID:-}" "${HSTART:-}" "health-server.mjs"; then HEALTH_ALIVE=1; fi
+  fi
+  if [ "$HEALTH_ALIVE" != "1" ]; then
     start_health_server
   fi
 
@@ -168,7 +240,7 @@ while true; do
     wait "$PUBLISHER_PID" 2>/dev/null
     PUBLISHER_PID=""
     rm -f "$ROOT/data/publish.lock"
-    "$NODE_BIN" "$ROOT/scripts/run-daily.mjs" >> "$ROOT/logs/daily.log" 2>&1
+    "$NODE_BIN" "$ROOT/scripts/run-daily.mjs" 2>&1 | tee -a "$ROOT/logs/daily.log"
     echo "Daily cycle finished at $(date)"
     rm -f "$ROOT/data/publish.lock"
   fi

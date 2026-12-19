@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { dayKey } from './dayKey.mjs';
 import { readFile, writeFile, appendFile, mkdir, access, unlink, readdir } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { authorizationHeader } from './oauth1.mjs';
@@ -218,18 +218,60 @@ export async function publish({ once = false, dryRun = false, forceNow = false, 
   // Single-instance lock: prevents two publishers racing on the same queue.
   const lockPath = path.join(ROOT, 'data', 'publish.lock');
   if (!dryRun) {
+    // The lock file lives on the persistent volume, so it survives a
+    // container restart - but PIDs do not. The old container's publisher was
+    // usually pid 23; in the new container some unrelated process may hold
+    // pid 23, and the publisher would wrongly decide that another one is
+    // running and exit without posting anything. The lock therefore records
+    // "<pid> <process-start-time>" (field 22 of /proc/<pid>/stat, in ticks
+    // since boot), and a lock is only honoured when the recorded process
+    // still has that exact start time.
+    const processStartTime = (pid) => {
+      try {
+        const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+        return stat.slice(stat.lastIndexOf(')') + 2).trim().split(/\s+/)[19] || '';
+      } catch {
+        return '';
+      }
+    };
+    const processCmdline = (pid) => {
+      try {
+        return readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ');
+      } catch {
+        return '';
+      }
+    };
     let busy = false;
     try {
-      const existing = Number((await readFile(lockPath, 'utf8')).trim());
+      const raw = (await readFile(lockPath, 'utf8')).trim();
+      const [pidText, startText] = raw.split(/\s+/);
+      const existing = Number(pidText);
       if (existing && existing !== process.pid) {
-        try { process.kill(existing, 0); busy = true; } catch {}
+        try {
+          process.kill(existing, 0);
+          // The process exists - but is it the SAME publisher that wrote the
+          // lock? The command line says whether it is one of ours at all
+          // (an unrelated process may reuse the pid), and the start time
+          // says whether it is the very same process.
+          const cmd = processCmdline(existing);
+          if (cmd) {
+            if (!cmd.includes('publish.mjs')) {
+              // Not a publisher: the lock is stale.
+            } else if (!startText || !processStartTime(existing) || processStartTime(existing) === startText) {
+              busy = true;
+            }
+          } else if (!startText || !processStartTime(existing) || processStartTime(existing) === startText) {
+            // No /proc (macOS): fall back to the historic pid-only check.
+            busy = true;
+          }
+        } catch {}
       }
     } catch {}
     if (busy) {
       console.log('Another publisher is already running. Exiting to prevent duplicate posts.');
       return { posted: [], message: 'publisher already running' };
     }
-    await writeFile(lockPath, String(process.pid));
+    await writeFile(lockPath, `${process.pid} ${processStartTime(process.pid)}`);
     const release = () => { try { unlink(lockPath); } catch {} };
     process.on('exit', release);
   }
