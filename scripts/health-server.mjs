@@ -62,7 +62,7 @@ async function health() {
   let publisherAlive = false;
   try {
     const lock = await readFile(path.join(ROOT, 'data/publish.lock'), 'utf8');
-    const pid = Number(lock.trim());
+    const pid = Number(lock.trim().split(/\s+/)[0]);
     if (pid) {
       process.kill(pid, 0);
       publisherAlive = true;
