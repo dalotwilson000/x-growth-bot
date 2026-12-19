@@ -1,0 +1,48 @@
+{
+  "targetAccount": "thompsonlaid",
+  "primarySources": [
+    {
+      "handle": "FoxNews",
+      "label": "Fox News",
+      "status": "active",
+      "officialNewsSource": true
+    },
+    {
+      "handle": "MAGAVoice",
+      "label": "MAGA Voice",
+      "status": "active",
+      "officialNewsSource": false,
+      "userDesignatedSource": true
+    },
+    {
+      "handle": "GuntherEagleman",
+      "label": "Gunther Eagleman",
+      "status": "active",
+      "officialNewsSource": false,
+      "userDesignatedSource": true
+    }
+  ],
+  "officialVerificationAccounts": [
+    "FoxNews",
+    "POTUS",
+    "WhiteHouse",
+    "FBI",
+    "TheJusticeDept",
+    "HSI_Nashville",
+    "ICEgov",
+    "USCIS"
+  ],
+  "searchQueries": [
+    "from:FoxNews Trump",
+    "from:MAGAVoice Trump",
+    "from:MAGAVoice America",
+    "from:GuntherEagleman Trump",
+    "from:GuntherEagleman America",
+    "Trump",
+    "human trafficking FBI",
+    "human trafficking ICE",
+    "from:FBI trafficking",
+    "from:ICEgov trafficking"
+  ],
+  "notes": "Fox News, MAGAVoice, and GuntherEagleman are separate monitored sources. The two user-designated accounts are eligible as attributable sources, but are not treated as official government sources unless independently corroborated."
+}

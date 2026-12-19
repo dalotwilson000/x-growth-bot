@@ -1,0 +1,30 @@
+{
+  "name": "x-growth-bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "research": "node src/research.mjs",
+    "generate": "node src/generate.mjs",
+    "publish": "node src/publish.mjs",
+    "oauth": "node scripts/x-oauth.mjs",
+    "oauth1": "node scripts/x-oauth1.mjs",
+    "set-env": "node scripts/set-env-value.mjs",
+    "x-status": "node scripts/x-status.mjs",
+    "daily": "node scripts/run-daily.mjs",
+    "test": "node --test",
+    "validate": "node scripts/validate-content.mjs",
+    "authorize": "python3 scripts/auto-authorize.py",
+    "health": "node scripts/health-server.mjs",
+    "export-env": "node scripts/export-deploy-env.mjs",
+    "research:api": "RESEARCH_BACKEND=api node src/research.mjs",
+    "repair": "node scripts/repair-content.mjs",
+    "check:repeats": "node scripts/check-repeats.mjs",
+    "published-today": "node scripts/published-today.mjs",
+    "author": "python3 scripts/author-content.py",
+    "credits": "node scripts/credit-status.mjs"
+  },
+  "dependencies": {
+    "dotenv": "^16.6.1"
+  }
+}
