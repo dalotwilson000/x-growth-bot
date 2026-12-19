@@ -16,10 +16,9 @@ RUN npm ci --omit=dev || npm install --omit=dev
 
 COPY . .
 
-# The publisher writes here. Railway rejects the Dockerfile "VOLUME"
-# instruction ("use Railway Volumes"), so the directories are only created
-# here and the actual persistent mounts are attached by Railway itself.
+# The publisher writes here; mount a volume so state survives redeploys.
 RUN mkdir -p /app/data/daily /app/logs /app/reports
+VOLUME ["/app/data", "/app/logs"]
 
 # IMPORTANT: a volume mounted at /app/data MASKS whatever the image has in
 # /app/data. The two ledgers (the repeat ledger and the published-post

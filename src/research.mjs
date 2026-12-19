@@ -145,14 +145,9 @@ function resolutionPixels(url) {
 // lookup per monitored account per run is enough to map author_id -> handle,
 // and everything else can stay unknown.
 async function resolveMonitoredAuthors(config, { token }) {
-  const primary = (config.primarySources || [])
+  const handles = (config.primarySources || [])
     .filter((s) => s.status === 'active')
     .map((s) => s.handle);
-  // The official verification accounts are resolved as well, otherwise their
-  // tweets come back with author=null and can never be treated as eligible
-  // sources (breaking-news posts need two eligible sources).
-  const official = (config.officialVerificationAccounts || []).filter(Boolean);
-  const handles = [...new Set([...primary, ...official])];
   const map = new Map();
   for (const handle of handles) {
     try {
@@ -168,7 +163,7 @@ async function resolveMonitoredAuthors(config, { token }) {
       // a missing author mapping is not fatal
     }
   }
-  console.log(`[research] resolved ${map.size} author id(s): ${[...map.values()].join(', ')}`);
+  console.log(`[research] resolved ${map.size} monitored author id(s): ${[...map.values()].join(', ')}`);
   return map;
 }
 
@@ -196,10 +191,7 @@ async function resolveMedia(tweetIds, { token }) {
   }
   const body = await response.json();
   await record('request', 'Read', 1, 'media batch');
-  // GET /2/tweets?ids=... returns the tweets in `data`; only the expanded
-  // media objects live in `includes.media`. Reading `includes.tweets`
-  // (which never exists here) silently resolved zero media.
-  const expandedTweets = body.data || body.includes?.tweets || [];
+  const expandedTweets = body.includes?.tweets || [];
   const expandedMedia = body.includes?.media || [];
   await recordObjects('event', 'Post', expandedTweets.length, 'media batch expansion');
   await recordObjects('event', 'User', 0, 'no author expansion');
@@ -264,10 +256,7 @@ export async function collectViaApi({ config, limit = 30, minItems = 40, attempt
           output.push({
             query,
             captured_at: new Date().toISOString(),
-            // Verification is classified LATER, once the author ids have
-            // been resolved. Classifying here marked every item ineligible
-            // because item.author is still null at this point.
-            items: items.map((item) => ({ ...item, query })),
+            items: items.map((item) => ({ ...item, query, verification: classifyVerification(item, config) })),
           });
         } catch (error) {
           errors.push({ query, error: error.message });
@@ -290,8 +279,6 @@ export async function collectViaApi({ config, limit = 30, minItems = 40, attempt
         if (item.authorId && authorMap.has(String(item.authorId))) {
           item.author = authorMap.get(String(item.authorId));
         }
-        // Now that the author is known, classify the item properly.
-        item.verification = classifyVerification(item, config);
       }
 
       const monitored = new Set((config.primarySources || [])

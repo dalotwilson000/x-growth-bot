@@ -62,6 +62,7 @@ async function health() {
   let publisherAlive = false;
   try {
     const lock = await readFile(path.join(ROOT, 'data/publish.lock'), 'utf8');
+    // The lock file may contain "<pid> <start-time>"; read only the first token.
     const pid = Number(lock.trim().split(/\s+/)[0]);
     if (pid) {
       process.kill(pid, 0);
